@@ -1,0 +1,43 @@
+---
+- name: Install Docker Desktop on macOS and run hello-world
+  hosts: mac
+  become: false
+
+  tasks:
+
+    - name: Ensure Homebrew is installed
+      stat:
+        path: /opt/homebrew/bin/brew
+      register: brew_check
+
+    - name: Install Homebrew if missing
+      shell: |
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+      when: not brew_check.stat.exists
+
+    - name: Ensure Docker Desktop is installed
+      community.general.homebrew_cask:
+        name: docker
+        state: present
+
+    - name: Start Docker Desktop
+      shell: open -a Docker
+      args:
+        creates: /Applications/Docker.app
+
+    - name: Wait for Docker to be ready
+      shell: |
+        while ! docker system info >/dev/null 2>&1; do
+          sleep 2
+        done
+      retries: 15
+      delay: 4
+      register: docker_ready
+      until: docker_ready.rc == 0
+
+    - name: Run hello-world container
+      community.docker.docker_container:
+        name: hello-world
+        image: hello-world
+        state: started
+        auto_remove: yes
